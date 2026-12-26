@@ -74,3 +74,27 @@ export interface SimulationRunRecord {
   summary: string;
   timestamp: string;
 }
+
+export interface SimulationEventEntry {
+  id: string;
+  atSimTime: number;
+  wallTime: string;
+  kind: 'control' | 'parameter' | 'reagent' | 'component' | 'fault' | 'evaluation' | 'session';
+  message: string;
+}
+
+export interface SimulationSessionRecord {
+  id: string;
+  labId: SimulationLabId;
+  title: string;
+  challengeId: string;
+  status: 'idle' | 'running' | 'paused' | 'stopped' | 'completed';
+  simTime: number;
+  elapsedSeconds: number;
+  summary: string;
+  stateSnapshot: Record<string, unknown>;
+  eventLog: SimulationEventEntry[];
+  createdAt: string;
+  updatedAt: string;
+}
+

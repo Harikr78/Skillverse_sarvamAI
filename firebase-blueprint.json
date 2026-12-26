@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private learner profile, preferences, equipment access, and accessibility settings owned exclusively by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "discipline": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Student", "Working Engineer", "Creator / Freelancer", "Career Switcher"] },
+        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "knownSkills": { "type": "array", "description": "Up to 40 known skill labels." },
+        "targetSkills": { "type": "array", "description": "Up to 40 target skill labels." },
+        "interests": { "type": "array", "description": "Up to 40 interest labels." },
+        "languageCode": { "type": "string", "maxLength": 16 },
+        "languageLabel": { "type": "string", "maxLength": 64 },
+        "textLanguageCode": { "type": "string", "maxLength": 16 },
+        "audioLanguageCode": { "type": "string", "maxLength": 16 },
+        "preferredVoice": { "type": "string", "maxLength": 64 },
+        "preferredPlaybackRate": { "type": "number" },
+        "educationBackground": { "type": "string", "maxLength": 240 },
+        "softwareExperience": { "type": "array", "description": "Up to 40 software labels." },
+        "objectives": { "type": "array", "description": "Up to 10 objective keys." },
+        "devices": { "type": "array", "description": "Up to 20 device labels." },
+        "budgetPreference": { "type": "string", "enum": ["free-only", "mixed"] },
+        "learningPreferences": { "type": "array", "description": "Up to 10 learning preference keys." },
+        "dailyMinutes": { "type": "number" },
+        "labAccess": { "type": "string", "enum": ["Full Lab Access", "Partial Equipment", "No Physical Lab Access"] },
+        "availableResources": { "type": "array", "description": "Up to 30 resource labels." },
+        "explanationLevel": { "type": "string", "enum": ["simple", "balanced", "technical"] },
+        "reducedMotion": { "type": "boolean" },
+        "textSize": { "type": "string", "enum": ["normal", "large"] },
+        "notificationsEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "discipline", "role", "level", "languageCode", "dailyMinutes", "labAccess", "createdAt", "updatedAt"]
+    },
+    "SkillProgress": {
+      "title": "SkillProgress",
+      "description": "Per-skill 7-stage learning progress record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skillId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "completedStages": { "type": "array" },
+        "assessmentScore": { "type": "number" },
+        "reflectionNote": { "type": "string", "maxLength": 4000 },
+        "projectSubmitted": { "type": "boolean" },
+        "projectNote": { "type": "string", "maxLength": 4000 },
+        "completed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "skillId", "completedStages", "completed", "updatedAt"]
+    },
+    "CourseProgress": {
+      "title": "CourseProgress",
+      "description": "Per-course 12-stage curriculum progression.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryMode": { "type": "string", "enum": ["zero", "diagnostic", "continue", "projects"] },
+        "completedStageIds": { "type": "array" },
+        "skippedStageIds": { "type": "array" },
+        "currentStageId": { "type": "string", "maxLength": 64 },
+        "diagnosticPassed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "courseId", "entryMode", "completedStageIds", "skippedStageIds", "currentStageId", "updatedAt"]
+    },
+    "SimulationSession": {
+      "title": "SimulationSession",
+      "description": "Saved and resumable virtual simulation session with parameters, event log, and elapsed clock.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labId": { "type": "string", "enum": ["pcr", "electronics", "drawing"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "challengeId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["idle", "running", "paused", "stopped", "completed"] },
+        "simTime": { "type": "number" },
+        "elapsedSeconds": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 400 },
+        "stateSnapshot": { "type": "object" },
+        "eventLog": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sessionId", "labId", "title", "status", "simTime", "elapsedSeconds", "createdAt", "updatedAt"]
+    },
+    "SimulationRun": {
+      "title": "SimulationRun",
+      "description": "Evaluated or completed simulation run report record.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "runId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "labId": { "type": "string", "enum": ["pcr", "electronics", "drawing"] },
+        "challengeId": { "type": "string", "maxLength": 128 },
+        "challengeTitle": { "type": "string", "maxLength": 160 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"] },
+        "status": { "type": "string", "enum": ["Nominal", "Suboptimal", "Fault", "Completed"] },
+        "passed": { "type": "boolean" },
+        "score": { "type": "number" },
+        "errorsCount": { "type": "number" },
+        "timeSpentSeconds": { "type": "number" },
+        "metricsSummary": { "type": "string", "maxLength": 400 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "runId", "labId", "challengeTitle", "status", "passed", "score", "createdAt"]
+    },
+    "AssessmentRecord": {
+      "title": "AssessmentRecord",
+      "description": "Assessment or diagnostic attempt with score and weak topics.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["assessment", "diagnostic"] },
+        "skillId": { "type": "string", "maxLength": 128 },
+        "skillTitle": { "type": "string", "maxLength": 160 },
+        "score": { "type": "number" },
+        "correctCount": { "type": "number" },
+        "totalCount": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "weakTopics": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "recordId", "kind", "skillId", "skillTitle", "score", "correctCount", "totalCount", "createdAt"]
+    },
+    "TutorConversation": {
+      "title": "TutorConversation",
+      "description": "Saved AI Tutor conversation with bounded message history.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "convId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 160 },
+        "lessonTitle": { "type": "string", "maxLength": 160 },
+        "stage": { "type": "string", "maxLength": 64 },
+        "textLanguageCode": { "type": "string", "maxLength": 16 },
+        "audioLanguageCode": { "type": "string", "maxLength": 16 },
+        "messages": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "convId", "title", "textLanguageCode", "audioLanguageCode", "messages", "createdAt", "updatedAt"]
+    },
+    "LearningNote": {
+      "title": "LearningNote",
+      "description": "Personal study note or exported tutor explanation.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "noteId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "content": { "type": "string", "maxLength": 8000 },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "courseTitle": { "type": "string", "maxLength": 160 },
+        "source": { "type": "string", "enum": ["manual", "tutor-export"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "noteId", "title", "content", "source", "createdAt", "updatedAt"]
+    },
+    "PortfolioProject": {
+      "title": "PortfolioProject",
+      "description": "Evidence-based portfolio artifact metadata (large canvas images remain local).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "world": { "type": "string", "enum": ["engineering", "ai-future", "interdisciplinary", "creative"] },
+        "description": { "type": "string", "maxLength": 2000 },
+        "artifactType": { "type": "string", "maxLength": 64 },
+        "verificationType": { "type": "string", "enum": ["Simulated", "Verified Real-World"] },
+        "status": { "type": "string", "enum": ["Nominal", "Suboptimal", "Fault", "Completed"] },
+        "metricsSummary": { "type": "string", "maxLength": 400 },
+        "challengeName": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "title", "world", "artifactType", "verificationType", "createdAt", "updatedAt"]
+    },
+    "ForgeState": {
+      "title": "ForgeState",
+      "description": "Project Forge workspace state and engineering decision log.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "selectedSolutionId": { "type": "string", "maxLength": 128 },
+        "completedChecklistIds": { "type": "array" },
+        "prototypeNotes": { "type": "string", "maxLength": 8000 },
+        "decisions": { "type": "array" },
+        "failures": { "type": "array" },
+        "status": { "type": "string", "enum": ["Exploring", "Prototyping", "Completed"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "projectId", "status", "updatedAt"]
+    },
+    "InstrumentProgress": {
+      "title": "InstrumentProgress",
+      "description": "Instrument Explorer inspection progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "instrumentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "inspectedPartIds": { "type": "array" },
+        "completedStepIndices": { "type": "array" },
+        "knowledgeScore": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "instrumentId", "inspectedPartIds", "completedStepIndices", "passed", "updatedAt"]
+    },
+    "ActivityItem": {
+      "title": "ActivityItem",
+      "description": "Recent learner activity log item.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activityId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "type": { "type": "string", "enum": ["simulation", "assessment", "diagnostic", "ai-tutor", "profile", "reflection", "project", "note"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "activityId", "title", "type", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Owner-only learner profile, preferences, equipment, and accessibility settings."
+    },
+    "/users/{uid}/skillProgress/{skillId}": {
+      "schema": { "$ref": "SkillProgress" },
+      "description": "Owner-only 7-stage progress records."
+    },
+    "/users/{uid}/courseProgress/{courseId}": {
+      "schema": { "$ref": "CourseProgress" },
+      "description": "Owner-only 12-stage course progress records."
+    },
+    "/users/{uid}/simulationSessions/{sessionId}": {
+      "schema": { "$ref": "SimulationSession" },
+      "description": "Owner-only saved and resumable simulation sessions."
+    },
+    "/users/{uid}/simulationRuns/{runId}": {
+      "schema": { "$ref": "SimulationRun" },
+      "description": "Owner-only evaluated simulation run history."
+    },
+    "/users/{uid}/assessments/{recordId}": {
+      "schema": { "$ref": "AssessmentRecord" },
+      "description": "Owner-only assessment and diagnostic records."
+    },
+    "/users/{uid}/conversations/{convId}": {
+      "schema": { "$ref": "TutorConversation" },
+      "description": "Owner-only saved AI Tutor conversations."
+    },
+    "/users/{uid}/notes/{noteId}": {
+      "schema": { "$ref": "LearningNote" },
+      "description": "Owner-only learning notes."
+    },
+    "/users/{uid}/projects/{projectId}": {
+      "schema": { "$ref": "PortfolioProject" },
+      "description": "Owner-only portfolio artifact metadata."
+    },
+    "/users/{uid}/forgeStates/{projectId}": {
+      "schema": { "$ref": "ForgeState" },
+      "description": "Owner-only Project Forge workspace state."
+    },
+    "/users/{uid}/instrumentProgress/{instrumentId}": {
+      "schema": { "$ref": "InstrumentProgress" },
+      "description": "Owner-only Instrument Explorer progress."
+    },
+    "/users/{uid}/activities/{activityId}": {
+      "schema": { "$ref": "ActivityItem" },
+      "description": "Owner-only recent learning activity log."
+    }
+  }
+}

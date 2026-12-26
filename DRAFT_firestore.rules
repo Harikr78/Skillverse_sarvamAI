@@ -1,0 +1,541 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global hardened primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNumber(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isBoundedList(data, key, maxLen) {
+      return !(key in data) || (data[key] is list && data[key].size() <= maxLen);
+    }
+
+    function isBoundedStringList(data, key, maxLen) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxLen &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    // 3. Entity validation blueprints
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'name', 'discipline', 'role', 'level',
+          'languageCode', 'dailyMinutes', 'labAccess', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'name', 'email', 'discipline', 'role', 'level',
+          'knownSkills', 'targetSkills', 'interests',
+          'languageCode', 'languageLabel', 'textLanguageCode', 'audioLanguageCode',
+          'preferredVoice', 'preferredPlaybackRate',
+          'educationBackground', 'softwareExperience', 'objectives', 'devices',
+          'budgetPreference', 'learningPreferences', 'dailyMinutes', 'labAccess',
+          'availableResources', 'explanationLevel', 'reducedMotion', 'textSize',
+          'notificationsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isOptString(data, 'email', 200) &&
+        data.discipline is string && data.discipline.size() <= 120 &&
+        data.role in ['Student', 'Working Engineer', 'Creator / Freelancer', 'Career Switcher'] &&
+        data.level in ['Beginner', 'Intermediate', 'Advanced'] &&
+        isBoundedStringList(data, 'knownSkills', 40) &&
+        isBoundedStringList(data, 'targetSkills', 40) &&
+        isBoundedStringList(data, 'interests', 40) &&
+        data.languageCode is string && data.languageCode.size() >= 2 && data.languageCode.size() <= 16 &&
+        isOptString(data, 'languageLabel', 64) &&
+        isOptString(data, 'textLanguageCode', 16) &&
+        isOptString(data, 'audioLanguageCode', 16) &&
+        isOptString(data, 'preferredVoice', 64) &&
+        isOptNumber(data, 'preferredPlaybackRate', 0.5, 2.0) &&
+        isOptString(data, 'educationBackground', 240) &&
+        isBoundedStringList(data, 'softwareExperience', 40) &&
+        isBoundedStringList(data, 'objectives', 10) &&
+        isBoundedStringList(data, 'devices', 20) &&
+        (!( 'budgetPreference' in data) || data.budgetPreference in ['free-only', 'mixed']) &&
+        isBoundedStringList(data, 'learningPreferences', 10) &&
+        data.dailyMinutes is number && data.dailyMinutes >= 5 && data.dailyMinutes <= 600 &&
+        data.labAccess in ['Full Lab Access', 'Partial Equipment', 'No Physical Lab Access'] &&
+        isBoundedStringList(data, 'availableResources', 30) &&
+        (!( 'explanationLevel' in data) || data.explanationLevel in ['simple', 'balanced', 'technical']) &&
+        isOptBool(data, 'reducedMotion') &&
+        (!( 'textSize' in data) || data.textSize in ['normal', 'large']) &&
+        isOptBool(data, 'notificationsEnabled') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSkillProgress(data, uid, skillId) {
+      return data.keys().hasAll(['ownerId', 'skillId', 'completedStages', 'completed', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'skillId', 'completedStages', 'assessmentScore',
+          'reflectionNote', 'projectSubmitted', 'projectNote', 'completed', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.skillId == skillId && isValidId(data.skillId) &&
+        data.completedStages is list && data.completedStages.size() <= 12 &&
+        (data.completedStages.size() == 0 || data.completedStages[0] is string) &&
+        isOptNumber(data, 'assessmentScore', 0, 100) &&
+        isOptString(data, 'reflectionNote', 4000) &&
+        isOptBool(data, 'projectSubmitted') &&
+        isOptString(data, 'projectNote', 4000) &&
+        data.completed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCourseProgress(data, uid, courseId) {
+      return data.keys().hasAll([
+          'ownerId', 'courseId', 'entryMode', 'completedStageIds',
+          'skippedStageIds', 'currentStageId', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'courseId', 'entryMode', 'completedStageIds',
+          'skippedStageIds', 'currentStageId', 'diagnosticPassed', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.courseId == courseId && isValidId(data.courseId) &&
+        data.entryMode in ['zero', 'diagnostic', 'continue', 'projects'] &&
+        data.completedStageIds is list && data.completedStageIds.size() <= 20 &&
+        (data.completedStageIds.size() == 0 || data.completedStageIds[0] is string) &&
+        data.skippedStageIds is list && data.skippedStageIds.size() <= 20 &&
+        (data.skippedStageIds.size() == 0 || data.skippedStageIds[0] is string) &&
+        data.currentStageId is string && data.currentStageId.size() <= 64 &&
+        isOptBool(data, 'diagnosticPassed') &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSimulationSession(data, uid, sessionId) {
+      return data.keys().hasAll([
+          'ownerId', 'sessionId', 'labId', 'title', 'status',
+          'simTime', 'elapsedSeconds', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'sessionId', 'labId', 'title', 'challengeId', 'status',
+          'simTime', 'elapsedSeconds', 'summary', 'stateSnapshot', 'eventLog',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.sessionId == sessionId && isValidId(data.sessionId) &&
+        data.labId in ['pcr', 'electronics', 'drawing'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptString(data, 'challengeId', 128) &&
+        data.status in ['idle', 'running', 'paused', 'stopped', 'completed'] &&
+        data.simTime is number && data.simTime >= 0 && data.simTime <= 100000 &&
+        data.elapsedSeconds is number && data.elapsedSeconds >= 0 && data.elapsedSeconds <= 1000000 &&
+        isOptString(data, 'summary', 400) &&
+        (!( 'stateSnapshot' in data) || data.stateSnapshot is map) &&
+        isBoundedList(data, 'eventLog', 80) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSimulationRun(data, uid, runId) {
+      return data.keys().hasAll([
+          'ownerId', 'runId', 'labId', 'challengeTitle', 'status', 'passed', 'score', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'runId', 'labId', 'challengeId', 'challengeTitle', 'difficulty',
+          'status', 'passed', 'score', 'errorsCount', 'timeSpentSeconds',
+          'metricsSummary', 'summary', 'createdAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.runId == runId && isValidId(data.runId) &&
+        data.labId in ['pcr', 'electronics', 'drawing'] &&
+        isOptString(data, 'challengeId', 128) &&
+        data.challengeTitle is string && data.challengeTitle.size() >= 1 && data.challengeTitle.size() <= 160 &&
+        (!( 'difficulty' in data) || data.difficulty in ['Beginner', 'Intermediate', 'Advanced']) &&
+        data.status in ['Nominal', 'Suboptimal', 'Fault', 'Completed'] &&
+        data.passed is bool &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        isOptNumber(data, 'errorsCount', 0, 1000) &&
+        isOptNumber(data, 'timeSpentSeconds', 0, 1000000) &&
+        isOptString(data, 'metricsSummary', 400) &&
+        isOptString(data, 'summary', 400) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAssessmentRecord(data, uid, recordId) {
+      return data.keys().hasAll([
+          'ownerId', 'recordId', 'kind', 'skillId', 'skillTitle',
+          'score', 'correctCount', 'totalCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'recordId', 'kind', 'skillId', 'skillTitle',
+          'score', 'correctCount', 'totalCount', 'passed', 'weakTopics', 'createdAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.recordId == recordId && isValidId(data.recordId) &&
+        data.kind in ['assessment', 'diagnostic'] &&
+        data.skillId is string && data.skillId.size() <= 128 &&
+        data.skillTitle is string && data.skillTitle.size() <= 160 &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        data.correctCount is number && data.correctCount >= 0 && data.correctCount <= 200 &&
+        data.totalCount is number && data.totalCount >= 1 && data.totalCount <= 200 &&
+        isOptBool(data, 'passed') &&
+        isBoundedStringList(data, 'weakTopics', 20) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidConversation(data, uid, convId) {
+      return data.keys().hasAll([
+          'ownerId', 'convId', 'title', 'textLanguageCode', 'audioLanguageCode',
+          'messages', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'convId', 'title', 'courseId', 'courseTitle', 'lessonTitle',
+          'stage', 'textLanguageCode', 'audioLanguageCode', 'messages',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.convId == convId && isValidId(data.convId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isOptString(data, 'courseId', 128) &&
+        isOptString(data, 'courseTitle', 160) &&
+        isOptString(data, 'lessonTitle', 160) &&
+        isOptString(data, 'stage', 64) &&
+        data.textLanguageCode is string && data.textLanguageCode.size() <= 16 &&
+        data.audioLanguageCode is string && data.audioLanguageCode.size() <= 16 &&
+        data.messages is list && data.messages.size() <= 60 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNote(data, uid, noteId) {
+      return data.keys().hasAll([
+          'ownerId', 'noteId', 'title', 'content', 'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'noteId', 'title', 'content', 'courseId', 'courseTitle',
+          'source', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.noteId == noteId && isValidId(data.noteId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.content is string && data.content.size() <= 8000 &&
+        isOptString(data, 'courseId', 128) &&
+        isOptString(data, 'courseTitle', 160) &&
+        data.source in ['manual', 'tutor-export'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, uid, projectId) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'title', 'world', 'artifactType',
+          'verificationType', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'title', 'world', 'description', 'artifactType',
+          'verificationType', 'status', 'metricsSummary', 'challengeName',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.projectId == projectId && isValidId(data.projectId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 180 &&
+        data.world in ['engineering', 'ai-future', 'interdisciplinary', 'creative'] &&
+        isOptString(data, 'description', 2000) &&
+        data.artifactType is string && data.artifactType.size() <= 64 &&
+        data.verificationType in ['Simulated', 'Verified Real-World'] &&
+        (!( 'status' in data) || data.status in ['Nominal', 'Suboptimal', 'Fault', 'Completed']) &&
+        isOptString(data, 'metricsSummary', 400) &&
+        isOptString(data, 'challengeName', 160) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidForgeState(data, uid, projectId) {
+      return data.keys().hasAll(['ownerId', 'projectId', 'status', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'selectedSolutionId', 'completedChecklistIds',
+          'prototypeNotes', 'decisions', 'failures', 'status', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.projectId == projectId && isValidId(data.projectId) &&
+        isOptString(data, 'selectedSolutionId', 128) &&
+        isBoundedStringList(data, 'completedChecklistIds', 40) &&
+        isOptString(data, 'prototypeNotes', 8000) &&
+        isBoundedList(data, 'decisions', 40) &&
+        isBoundedList(data, 'failures', 40) &&
+        data.status in ['Exploring', 'Prototyping', 'Completed'] &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInstrumentProgress(data, uid, instrumentId) {
+      return data.keys().hasAll([
+          'ownerId', 'instrumentId', 'inspectedPartIds', 'completedStepIndices',
+          'passed', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'instrumentId', 'inspectedPartIds', 'completedStepIndices',
+          'knowledgeScore', 'passed', 'updatedAt'
+        ]) &&
+        data.ownerId == uid &&
+        data.instrumentId == instrumentId && isValidId(data.instrumentId) &&
+        data.inspectedPartIds is list && data.inspectedPartIds.size() <= 30 &&
+        (data.inspectedPartIds.size() == 0 || data.inspectedPartIds[0] is string) &&
+        data.completedStepIndices is list && data.completedStepIndices.size() <= 30 &&
+        isOptNumber(data, 'knowledgeScore', 0, 100) &&
+        data.passed is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data, uid, activityId) {
+      return data.keys().hasAll(['ownerId', 'activityId', 'title', 'type', 'createdAt']) &&
+        data.keys().hasOnly(['ownerId', 'activityId', 'title', 'type', 'createdAt']) &&
+        data.ownerId == uid &&
+        data.activityId == activityId && isValidId(data.activityId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 240 &&
+        data.type in ['simulation', 'assessment', 'diagnostic', 'ai-tutor', 'profile', 'reflection', 'project', 'note'] &&
+        data.createdAt is timestamp;
+    }
+
+    // 4. Owner-isolated user tree (strict PII isolation + query enforcement)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow list: if false;
+      allow create: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(uid) && isVerifiedOwner(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'email', 'discipline', 'role', 'level',
+          'knownSkills', 'targetSkills', 'interests',
+          'languageCode', 'languageLabel', 'textLanguageCode', 'audioLanguageCode',
+          'preferredVoice', 'preferredPlaybackRate',
+          'educationBackground', 'softwareExperience', 'objectives', 'devices',
+          'budgetPreference', 'learningPreferences', 'dailyMinutes', 'labAccess',
+          'availableResources', 'explanationLevel', 'reducedMotion', 'textSize',
+          'notificationsEnabled', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isVerifiedOwner(uid);
+
+      match /skillProgress/{skillId} {
+        allow get: if isValidId(uid) && isValidId(skillId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(skillId) && isVerifiedOwner(uid) &&
+          isValidSkillProgress(incoming(), uid, skillId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(skillId) && isVerifiedOwner(uid) &&
+          isValidSkillProgress(incoming(), uid, skillId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().skillId == existing().skillId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'completedStages', 'assessmentScore', 'reflectionNote',
+            'projectSubmitted', 'projectNote', 'completed', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(skillId) && isVerifiedOwner(uid);
+      }
+
+      match /courseProgress/{courseId} {
+        allow get: if isValidId(uid) && isValidId(courseId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(courseId) && isVerifiedOwner(uid) &&
+          isValidCourseProgress(incoming(), uid, courseId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(courseId) && isVerifiedOwner(uid) &&
+          isValidCourseProgress(incoming(), uid, courseId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().courseId == existing().courseId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'entryMode', 'completedStageIds', 'skippedStageIds',
+            'currentStageId', 'diagnosticPassed', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(courseId) && isVerifiedOwner(uid);
+      }
+
+      match /simulationSessions/{sessionId} {
+        allow get: if isValidId(uid) && isValidId(sessionId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(sessionId) && isVerifiedOwner(uid) &&
+          isValidSimulationSession(incoming(), uid, sessionId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(sessionId) && isVerifiedOwner(uid) &&
+          isValidSimulationSession(incoming(), uid, sessionId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().sessionId == existing().sessionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'challengeId', 'status', 'simTime', 'elapsedSeconds',
+            'summary', 'stateSnapshot', 'eventLog', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(sessionId) && isVerifiedOwner(uid);
+      }
+
+      match /simulationRuns/{runId} {
+        allow get: if isValidId(uid) && isValidId(runId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(runId) && isVerifiedOwner(uid) &&
+          isValidSimulationRun(incoming(), uid, runId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(runId) && isVerifiedOwner(uid);
+      }
+
+      match /assessments/{recordId} {
+        allow get: if isValidId(uid) && isValidId(recordId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(recordId) && isVerifiedOwner(uid) &&
+          isValidAssessmentRecord(incoming(), uid, recordId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(recordId) && isVerifiedOwner(uid);
+      }
+
+      match /conversations/{convId} {
+        allow get: if isValidId(uid) && isValidId(convId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(convId) && isVerifiedOwner(uid) &&
+          isValidConversation(incoming(), uid, convId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(convId) && isVerifiedOwner(uid) &&
+          isValidConversation(incoming(), uid, convId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().convId == existing().convId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'courseId', 'courseTitle', 'lessonTitle', 'stage',
+            'textLanguageCode', 'audioLanguageCode', 'messages', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(convId) && isVerifiedOwner(uid);
+      }
+
+      match /notes/{noteId} {
+        allow get: if isValidId(uid) && isValidId(noteId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(noteId) && isVerifiedOwner(uid) &&
+          isValidNote(incoming(), uid, noteId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(noteId) && isVerifiedOwner(uid) &&
+          isValidNote(incoming(), uid, noteId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().noteId == existing().noteId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'courseId', 'courseTitle', 'source', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(noteId) && isVerifiedOwner(uid);
+      }
+
+      match /projects/{projectId} {
+        allow get: if isValidId(uid) && isValidId(projectId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid) &&
+          isValidProject(incoming(), uid, projectId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid) &&
+          isValidProject(incoming(), uid, projectId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'world', 'description', 'artifactType', 'verificationType',
+            'status', 'metricsSummary', 'challengeName', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid);
+      }
+
+      match /forgeStates/{projectId} {
+        allow get: if isValidId(uid) && isValidId(projectId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid) &&
+          isValidForgeState(incoming(), uid, projectId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid) &&
+          isValidForgeState(incoming(), uid, projectId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'selectedSolutionId', 'completedChecklistIds', 'prototypeNotes',
+            'decisions', 'failures', 'status', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(projectId) && isVerifiedOwner(uid);
+      }
+
+      match /instrumentProgress/{instrumentId} {
+        allow get: if isValidId(uid) && isValidId(instrumentId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(instrumentId) && isVerifiedOwner(uid) &&
+          isValidInstrumentProgress(incoming(), uid, instrumentId) &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(uid) && isValidId(instrumentId) && isVerifiedOwner(uid) &&
+          isValidInstrumentProgress(incoming(), uid, instrumentId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().instrumentId == existing().instrumentId &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'inspectedPartIds', 'completedStepIndices', 'knowledgeScore', 'passed', 'updatedAt'
+          ]);
+        allow delete: if isValidId(uid) && isValidId(instrumentId) && isVerifiedOwner(uid);
+      }
+
+      match /activities/{activityId} {
+        allow get: if isValidId(uid) && isValidId(activityId) && isOwner(uid);
+        allow list: if isOwner(uid) && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(uid) && isValidId(activityId) && isVerifiedOwner(uid) &&
+          isValidActivity(incoming(), uid, activityId) &&
+          incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(uid) && isValidId(activityId) && isVerifiedOwner(uid);
+      }
+    }
+  }
+}

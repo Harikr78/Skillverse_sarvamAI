@@ -135,7 +135,7 @@ export const SkillUniverseMap: React.FC<SkillUniverseMapProps> = ({
   const nodeStatuses = useMemo(() => {
     const map: Record<string, NodeStatus> = {};
     const assessedSkillIds = new Set(assessments.map((a) => a.skillId));
-    const ranLabIds = new Set(simulationRuns.map((r) => r.labId));
+    const ranLabIds = new Set<string>(simulationRuns.map((r) => r.labId));
     const hasDrawingProject = projects.some((p) => p.artifactType === 'Creative Sketch');
 
     for (const skill of SKILL_CATALOG) {

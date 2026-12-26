@@ -33,6 +33,8 @@ export async function askSarvamTutor(params: {
   profile?: LearnerProfile | null;
   context?: string;
   skillTitle?: string;
+  lessonTitle?: string;
+  textLanguageLabel?: string;
   stage?: string;
   tutorAction?: string;
   simulationContext?: (Partial<SimulationContextSnapshot> & {
