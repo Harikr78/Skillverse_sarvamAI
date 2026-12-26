@@ -7,6 +7,8 @@ import chatRoute from './server/routes/chat.ts';
 import sttRoute from './server/routes/stt.ts';
 import ttsRoute from './server/routes/tts.ts';
 import translateRoute from './server/routes/translate.ts';
+import prismRoute from './server/routes/prism.ts';
+import visionRoute from './server/routes/vision.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +34,8 @@ async function startServer() {
         stt: sarvamConfigured ? 'ready' : 'unavailable',
         tts: sarvamConfigured ? 'ready' : 'unavailable',
         translate: !mayuraEnabled ? 'disabled' : sarvamConfigured ? 'ready' : 'unavailable',
+        prism: sarvamConfigured ? 'ready' : 'unavailable',
+        vision: sarvamConfigured ? 'ready' : 'unavailable',
       },
     });
   });
@@ -40,6 +44,8 @@ async function startServer() {
   app.use('/api/sarvam/stt', sttRoute);
   app.use('/api/sarvam/tts', ttsRoute);
   app.use('/api/sarvam/translate', translateRoute);
+  app.use('/api/sarvam/prism', prismRoute);
+  app.use('/api/sarvam/vision', visionRoute);
 
   if (!IS_PROD) {
     const { createServer: createViteServer } = await import('vite');

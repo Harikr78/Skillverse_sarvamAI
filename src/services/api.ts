@@ -1,5 +1,10 @@
 import type { SimulationContextSnapshot } from '../simulation/types';
-import type { LanguageCode, LearnerProfile, SarvamHealth } from '../types/skillverse';
+import type {
+  LanguageCode,
+  LearnerProfile,
+  SarvamHealth,
+  VisionAnalysisResult,
+} from '../types/skillverse';
 
 async function parseApiResponse<T>(res: Response): Promise<T> {
   const text = await res.text();
@@ -30,7 +35,10 @@ export async function askSarvamTutor(params: {
   skillTitle?: string;
   stage?: string;
   tutorAction?: string;
-  simulationContext?: SimulationContextSnapshot | null;
+  simulationContext?: (Partial<SimulationContextSnapshot> & {
+    userActions?: string[];
+    previousAttempts?: string[];
+  }) | null;
 }): Promise<{ model: string; reply: string }> {
   const res = await fetch('/api/sarvam/chat', {
     method: 'POST',
@@ -89,4 +97,47 @@ export async function translateWithMayura(params: {
     source_language_code: string;
     truncated?: boolean;
   }>(res);
+}
+
+export interface PrismEvaluationResult {
+  model: string;
+  answers: {
+    is_technically_sound?: { noul?: number };
+    depth_level?: { score?: string | number; probabilities?: Record<string, number> };
+    next_step?: { choice?: string; probabilities?: Record<string, number> };
+  };
+}
+
+export async function evaluateAnswerWithPrism(params: {
+  topic: string;
+  stage: string;
+  answer: string;
+}): Promise<PrismEvaluationResult> {
+  const res = await fetch('/api/sarvam/prism', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  return parseApiResponse<PrismEvaluationResult>(res);
+}
+
+export async function analyzeWithSarvamVision(params: {
+  file: File;
+  language: LanguageCode;
+  languageLabel: string;
+  category: string;
+  question?: string;
+}): Promise<VisionAnalysisResult> {
+  const form = new FormData();
+  form.append('file', params.file);
+  form.append('language', params.language);
+  form.append('languageLabel', params.languageLabel);
+  form.append('category', params.category);
+  if (params.question) form.append('question', params.question);
+
+  const res = await fetch('/api/sarvam/vision', {
+    method: 'POST',
+    body: form,
+  });
+  return parseApiResponse<VisionAnalysisResult>(res);
 }

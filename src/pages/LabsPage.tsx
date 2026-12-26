@@ -10,6 +10,7 @@ import type { PortfolioProject, SimulationId } from '../types/skillverse';
 
 interface LabsPageProps {
   initialLab?: SimulationId;
+  initialChallengeId?: string;
   initialArtworkUrl?: string | null;
   savedDrawings: PortfolioProject[];
   onLogLabOutcome: (payload: {
@@ -33,6 +34,7 @@ const LAB_TABS: Array<{ id: SimulationId; label: string }> = [
 
 export const LabsPage: React.FC<LabsPageProps> = ({
   initialLab = 'pcr',
+  initialChallengeId,
   initialArtworkUrl,
   savedDrawings,
   onLogLabOutcome,
@@ -92,10 +94,15 @@ export const LabsPage: React.FC<LabsPageProps> = ({
       </div>
 
       {activeLab === 'pcr' && (
-        <PcrLab onCompleteExperiment={handlePcr} onAskTutorWithContext={onAskTutorFromLab} />
+        <PcrLab
+          initialChallengeId={initialLab === 'pcr' ? initialChallengeId : undefined}
+          onCompleteExperiment={handlePcr}
+          onAskTutorWithContext={onAskTutorFromLab}
+        />
       )}
       {activeLab === 'electronics' && (
         <ElectronicsLab
+          initialChallengeId={initialLab === 'electronics' ? initialChallengeId : undefined}
           onCompleteCircuit={handleElectronics}
           onAskTutorWithContext={onAskTutorFromLab}
         />
@@ -104,6 +111,7 @@ export const LabsPage: React.FC<LabsPageProps> = ({
         <CreativeStudio
           savedDrawings={savedDrawings}
           initialArtworkUrl={initialArtworkUrl}
+          initialChallengeId={initialLab === 'drawing' ? initialChallengeId : undefined}
           onSaveArtwork={({ title, challengeName, dataUrl, runRecord }) =>
             onLogLabOutcome({
               title,

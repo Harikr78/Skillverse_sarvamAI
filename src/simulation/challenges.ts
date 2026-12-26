@@ -243,6 +243,24 @@ export const SIMULATION_CHALLENGES: SimulationChallenge[] = [
     correctDiagnosisId: 'rev-led',
   },
   {
+    id: 'elec-voltage-divider',
+    labId: 'electronics',
+    difficulty: 'Intermediate',
+    title: 'Build a 5 V Voltage Divider',
+    objective: 'Wire two resistors in series across 5 V and GND, then measure the stepped-down midpoint voltage using the virtual multimeter.',
+    materials: ['5 V DC Supply', '10 kΩ Resistor', '10 kΩ or 1 kΩ Resistor', 'Virtual Multimeter'],
+    startingSummary: 'Two 10 kΩ resistors can divide 5.0 V cleanly down to ~2.5 V at the shared column node.',
+    instructions: [
+      'Confirm both resistors form a single series path from +5 V Rail through a shared upper column down to GND.',
+      'Select the shared midpoint column on the Multimeter Red Probe (+) vs GND Black Probe (−).',
+      'Verify midpoint voltage using Vout = Vin × R2 / (R1 + R2), then click Evaluate Circuit.',
+    ],
+    constraints: ['Do not place a direct wire across +5 V and GND'],
+    hints: [
+      'Two equal 10 kΩ resistors give Vout = 5 × 10 / (10 + 10) = 2.50 V.',
+    ],
+  },
+  {
     id: 'elec-esp32-gpio',
     labId: 'electronics',
     difficulty: 'Advanced',

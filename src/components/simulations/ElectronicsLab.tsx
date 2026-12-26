@@ -22,12 +22,14 @@ import {
   type CircuitPart,
   type CircuitPartKind,
 } from '../../simulation/electronicsEngine';
+import { SimulationTransportBar } from '../../simulation/SimulationTransportBar';
 import type {
   SimulationChallenge,
   SimulationContextSnapshot,
   SimulationEvaluation,
   SimulationRunRecord,
 } from '../../simulation/types';
+import { useSimulationClock } from '../../simulation/useSimulationClock';
 
 export interface ElectronicsOutcomePayload {
   summary: string;
@@ -37,6 +39,7 @@ export interface ElectronicsOutcomePayload {
 }
 
 interface ElectronicsLabProps {
+  initialChallengeId?: string;
   onCompleteCircuit?: (outcome: ElectronicsOutcomePayload) => void;
   onAskTutorWithContext?: (snapshot: SimulationContextSnapshot) => void;
 }
@@ -80,6 +83,16 @@ function getStartingParts(challengeId: string): { parts: CircuitPart[]; esp32Hig
       esp32High: false,
     };
   }
+  if (challengeId === 'elec-voltage-divider') {
+    return {
+      parts: [
+        { id: 'sup-vd', kind: 'supply5v', rowA: 0, colA: 0, rowB: 1, colB: 0 },
+        { id: 'r1-vd', kind: 'resistor10k', rowA: 0, colA: 4, rowB: 2, colB: 4 },
+        { id: 'r2-vd', kind: 'resistor10k', rowA: 3, colA: 4, rowB: 1, colB: 4 },
+      ],
+      esp32High: false,
+    };
+  }
   if (challengeId === 'elec-esp32-gpio') {
     return {
       parts: [
@@ -118,11 +131,15 @@ function holeCoord(row: number, col: number) {
 }
 
 export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
+  initialChallengeId,
   onCompleteCircuit,
   onAskTutorWithContext,
 }) => {
-  const [activeChallenge, setActiveChallenge] = useState<SimulationChallenge>(ELEC_CHALLENGES[0]);
-  const [parts, setParts] = useState<CircuitPart[]>(() => getStartingParts(ELEC_CHALLENGES[0].id).parts);
+  const initialChallenge =
+    (initialChallengeId && ELEC_CHALLENGES.find((c) => c.id === initialChallengeId)) ||
+    ELEC_CHALLENGES[0];
+  const [activeChallenge, setActiveChallenge] = useState<SimulationChallenge>(initialChallenge);
+  const [parts, setParts] = useState<CircuitPart[]>(() => getStartingParts(initialChallenge.id).parts);
   const [selectedTool, setSelectedTool] = useState<CircuitPartKind>('resistor220');
   const [reverseMode, setReverseMode] = useState(false);
   const [firstPin, setFirstPin] = useState<{ row: number; col: number } | null>(null);
@@ -131,11 +148,21 @@ export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
   const [esp32GpioHigh, setEsp32GpioHigh] = useState(false);
   const [ambientLight, setAmbientLight] = useState(75);
   const [meterMode, setMeterMode] = useState<MeterMode>('V');
-  const [probeRed, setProbeRed] = useState('RAIL_POS');
+  const [probeRed, setProbeRed] = useState(() =>
+    initialChallenge.id === 'elec-voltage-divider' ? 'TOP_C5' : 'RAIL_POS'
+  );
   const [probeBlack, setProbeBlack] = useState('RAIL_NEG');
+  const [flowMode, setFlowMode] = useState<'conventional' | 'electron'>('conventional');
   const [selectedDiagnosisId, setSelectedDiagnosisId] = useState('');
   const [evaluation, setEvaluation] = useState<SimulationEvaluation | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+
+  const simClock = useSimulationClock({
+    duration: 10,
+    initialSpeed: 1,
+    stepSize: 0.6,
+    loop: true,
+  });
 
   useEffect(() => {
     const id = window.setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
@@ -149,9 +176,12 @@ export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
     setEsp32GpioHigh(init.esp32High);
     setFirstPin(null);
     setPowerOn(true);
+    setProbeRed(challenge.id === 'elec-voltage-divider' ? 'TOP_C5' : 'RAIL_POS');
+    setProbeBlack('RAIL_NEG');
     setEvaluation(null);
     setSelectedDiagnosisId('');
     setElapsedSeconds(0);
+    simClock.start();
   };
 
   const analysis = useMemo(
@@ -307,6 +337,34 @@ export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
         selectedDiagnosisId={selectedDiagnosisId}
         onSelectDiagnosis={setSelectedDiagnosisId}
         onAskTutor={onAskTutorWithContext ? handleAskTutor : undefined}
+      />
+
+      {/* Continuous Circuit Transport Bar */}
+      <SimulationTransportBar
+        status={simClock.status}
+        progress={simClock.progress}
+        timeLabel={`${analysis.sourceV.toFixed(1)} V · ${analysis.currentMa} mA · ${analysis.loopOhms} Ω`}
+        stageLabel={
+          analysis.shortCircuit
+            ? 'SHORT CIRCUIT FAULT — remove bypass wire!'
+            : analysis.missingResistor
+              ? 'OVER-CURRENT FAULT — add series resistor!'
+              : analysis.status === 'ok'
+                ? `Active current flow (${flowMode === 'conventional' ? '+ → − conventional' : '− → + electrons'})`
+                : 'Open or unpowered loop — no charge flow'
+        }
+        speed={simClock.speed}
+        stepLabel="Step Frame"
+        onStart={simClock.start}
+        onPause={simClock.pause}
+        onResume={simClock.resume}
+        onStop={simClock.stop}
+        onReset={() => {
+          simClock.reset();
+          setPowerOn(true);
+        }}
+        onStep={() => simClock.step(0.6)}
+        onSpeedChange={simClock.setSpeed}
       />
 
       {/* Top Controls + Virtual Multimeter */}
@@ -511,15 +569,38 @@ export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
 
       {/* Breadboard SVG + Node Highlighting */}
       <div className="rounded-xl border border-slate-800 bg-[#0C1224] p-4 space-y-4 overflow-x-auto">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-slate-400 tabular-nums">
+        <div className="flex flex-wrap items-center justify-between gap-3 text-xs font-mono text-slate-400 tabular-nums">
           <span>
             {hoverPin
-              ? `Hole: ${ROW_LABELS[hoverPin.row]}·C${hoverPin.col + 1} (Bus: ${getNodeLabel(hoverNode!)})`
-              : 'Hover any hole to highlight its electrical rail/column bus'}
+              ? `Hole: ${ROW_LABELS[hoverPin.row]}·C${hoverPin.col + 1} · Bus: ${getNodeLabel(hoverNode!)}${analysis.nodeVoltages[hoverNode!] !== undefined ? ` · V=${analysis.nodeVoltages[hoverNode!].toFixed(2)}V` : ''}`
+              : 'Hover any hole to highlight its bus & voltage'}
           </span>
-          {analysis.rcTimeConstantMs !== null && (
-            <span className="text-sky-300">RC smoothing τ ≈ {analysis.rcTimeConstantMs} ms</span>
-          )}
+
+          <div className="flex items-center gap-2 font-sans">
+            <span className="text-slate-500">Flow view:</span>
+            <button
+              type="button"
+              onClick={() => setFlowMode('conventional')}
+              className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                flowMode === 'conventional'
+                  ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                  : 'border-slate-700 text-slate-400'
+              }`}
+            >
+              Conventional (+→−)
+            </button>
+            <button
+              type="button"
+              onClick={() => setFlowMode('electron')}
+              className={`px-2 py-0.5 rounded border text-[11px] cursor-pointer ${
+                flowMode === 'electron'
+                  ? 'border-amber-400 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 text-slate-400'
+              }`}
+            >
+              Electron (−→+)
+            </button>
+          </div>
         </div>
 
         <svg
@@ -593,6 +674,28 @@ export const ElectronicsLab: React.FC<ElectronicsLabProps> = ({
                   strokeLinecap="round"
                   opacity={part.kind === 'button' && !part.pressed ? 0.55 : 1}
                 />
+
+                {/* Animated current-flow charge carriers driven by simulation clock */}
+                {isConducting && powerOn && analysis.currentMa > 0 && simClock.status !== 'idle' && (
+                  <>
+                    {[0, 0.33, 0.66].map((offset) => {
+                      const rate = Math.min(2.6, Math.max(0.25, analysis.currentMa / 10));
+                      const rawPhase = ((simClock.simTime * rate) / 2.2 + offset) % 1;
+                      const t = flowMode === 'conventional' ? rawPhase : 1 - rawPhase;
+                      const cx = a.x + (b.x - a.x) * t;
+                      const cy = a.y + (b.y - a.y) * t;
+                      return (
+                        <circle
+                          key={offset}
+                          cx={cx}
+                          cy={cy}
+                          r="3.2"
+                          fill={flowMode === 'conventional' ? '#67E8F9' : '#FBBF24'}
+                        />
+                      );
+                    })}
+                  </>
+                )}
 
                 {(part.kind === 'ledRed' || part.kind === 'ledGreen') && (
                   <circle

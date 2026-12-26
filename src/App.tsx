@@ -4,21 +4,29 @@ import { Navbar } from './components/Navbar';
 import { CompanionPage } from './pages/CompanionPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { ExplorePage } from './pages/ExplorePage';
+import { InstrumentExplorerPage } from './pages/InstrumentExplorerPage';
 import { LabsPage } from './pages/LabsPage';
 import { LandingPage } from './pages/LandingPage';
+import { MissionControlPage } from './pages/MissionControlPage';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { PortfolioPage } from './pages/PortfolioPage';
+import { ProjectForgePage } from './pages/ProjectForgePage';
 import { SkillDetailPage } from './pages/SkillDetailPage';
+import { VisionWorkspacePage } from './pages/VisionWorkspacePage';
 import {
   appendActivity,
   clearAllLocalData,
   loadActivities,
   loadAssessments,
+  loadForgeStates,
+  loadInstrumentProgress,
   loadProfile,
   loadProgress,
   loadProjects,
   loadSimulationRuns,
   saveAssessments,
+  saveForgeStates,
+  saveInstrumentProgress,
   saveProfile,
   saveProgress,
   saveProjects,
@@ -27,6 +35,8 @@ import {
 import type { SimulationContextSnapshot, SimulationRunRecord } from './simulation/types';
 import type {
   AssessmentAttempt,
+  ForgeProjectState,
+  InstrumentProgress,
   LearnerProfile,
   LearningCycleStage,
   PageId,
@@ -47,10 +57,17 @@ export default function App() {
   const [simulationRuns, setSimulationRuns] = useState<SimulationRunRecord[]>(() =>
     loadSimulationRuns()
   );
+  const [forgeStates, setForgeStates] = useState<Record<string, ForgeProjectState>>(() =>
+    loadForgeStates()
+  );
+  const [instrumentProgress, setInstrumentProgress] = useState<Record<string, InstrumentProgress>>(
+    () => loadInstrumentProgress()
+  );
   const [activities, setActivities] = useState(() => loadActivities());
   const [worldFilter, setWorldFilter] = useState<WorldId | 'all'>('all');
   const [selectedSkill, setSelectedSkill] = useState<SkillModule | null>(null);
   const [activeLab, setActiveLab] = useState<SimulationId>('pcr');
+  const [activeChallengeId, setActiveChallengeId] = useState<string | undefined>(undefined);
   const [reopenArtworkUrl, setReopenArtworkUrl] = useState<string | null>(null);
   const [tutorHandoff, setTutorHandoff] = useState<TutorHandoffContext | null>(null);
 
@@ -79,6 +96,13 @@ export default function App() {
   const handleExploreWorld = (world: WorldId) => {
     setWorldFilter(world);
     handleNavigate('explore');
+  };
+
+  const handleLaunchLab = (simId: SimulationId, challengeId?: string) => {
+    setReopenArtworkUrl(null);
+    setActiveLab(simId);
+    setActiveChallengeId(challengeId);
+    handleNavigate('labs');
   };
 
   const ensureProgress = (skillId: string): SkillProgress =>
@@ -273,6 +297,18 @@ export default function App() {
     saveProjects(next);
   };
 
+  const handleSaveForgeState = (next: ForgeProjectState) => {
+    const updated = { ...forgeStates, [next.projectId]: next };
+    setForgeStates(updated);
+    saveForgeStates(updated);
+  };
+
+  const handleUpdateInstrumentProgress = (next: InstrumentProgress) => {
+    const updated = { ...instrumentProgress, [next.instrumentId]: next };
+    setInstrumentProgress(updated);
+    saveInstrumentProgress(updated);
+  };
+
   const handleClearAllData = () => {
     clearAllLocalData();
     setProfile(null);
@@ -280,6 +316,8 @@ export default function App() {
     setAssessments([]);
     setProjects([]);
     setSimulationRuns([]);
+    setForgeStates({});
+    setInstrumentProgress({});
     setActivities([]);
     setSelectedSkill(null);
     handleNavigate('landing');
@@ -309,10 +347,58 @@ export default function App() {
             profile={profile}
             progress={progress}
             assessments={assessments}
+            simulationRuns={simulationRuns}
+            projects={projects}
+            forgeStates={forgeStates}
             activities={activities}
             onNavigate={handleNavigate}
             onSelectSkill={handleSelectSkill}
             onExploreWorld={handleExploreWorld}
+            onLaunchLab={handleLaunchLab}
+          />
+        )}
+
+        {page === 'missions' && (
+          <MissionControlPage
+            simulationRuns={simulationRuns}
+            onLaunchMission={handleLaunchLab}
+            onSelectSkill={handleSelectSkill}
+            onAskInstructor={(mission) => {
+              setTutorHandoff({
+                skillId: mission.linkedSkillIds[0],
+                skillTitle: `${mission.code}: ${mission.title}`,
+                stage: 'PRACTISE',
+                note: `Mission brief: ${mission.problemStatement}`,
+              });
+              handleNavigate('companion');
+            }}
+          />
+        )}
+
+        {page === 'instruments' && (
+          <InstrumentExplorerPage
+            instrumentProgress={instrumentProgress}
+            onUpdateProgress={handleUpdateInstrumentProgress}
+            onOpenLab={(simId) => handleLaunchLab(simId)}
+          />
+        )}
+
+        {page === 'forge' && (
+          <ProjectForgePage
+            forgeStates={forgeStates}
+            onSaveForgeState={handleSaveForgeState}
+            onLaunchSimulation={handleLaunchLab}
+            onSelectSkill={handleSelectSkill}
+          />
+        )}
+
+        {page === 'vision' && (
+          <VisionWorkspacePage
+            profile={profile}
+            onSelectSkill={handleSelectSkill}
+            onLogActivity={(title) =>
+              setActivities(appendActivity({ title, type: 'ai-tutor' }))
+            }
           />
         )}
 
@@ -334,11 +420,7 @@ export default function App() {
             onCompleteAssessment={handleCompleteAssessment}
             onSaveReflection={handleSaveReflection}
             onSubmitProject={handleSubmitModuleProject}
-            onOpenLab={(simId) => {
-              setReopenArtworkUrl(null);
-              setActiveLab(simId);
-              handleNavigate('labs');
-            }}
+            onOpenLab={(simId) => handleLaunchLab(simId)}
             onAskTutor={(ctx) => {
               setTutorHandoff(ctx);
               handleNavigate('companion');
@@ -348,8 +430,9 @@ export default function App() {
 
         {page === 'labs' && (
           <LabsPage
-            key={`${activeLab}-${reopenArtworkUrl ? 'edit' : 'fresh'}`}
+            key={`${activeLab}-${activeChallengeId || 'default'}-${reopenArtworkUrl ? 'edit' : 'fresh'}`}
             initialLab={activeLab}
+            initialChallengeId={activeChallengeId}
             initialArtworkUrl={reopenArtworkUrl}
             savedDrawings={savedDrawings}
             onLogLabOutcome={handleLogLabOutcome}
@@ -362,6 +445,7 @@ export default function App() {
           <CompanionPage
             profile={profile}
             handoff={tutorHandoff}
+            simulationRuns={simulationRuns}
             onLogTutorUse={(summary) =>
               setActivities(appendActivity({ title: summary, type: 'ai-tutor' }))
             }

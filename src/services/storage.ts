@@ -1,6 +1,8 @@
 import type {
   ActivityItem,
   AssessmentAttempt,
+  ForgeProjectState,
+  InstrumentProgress,
   LearnerProfile,
   LearningCycleStage,
   PortfolioProject,
@@ -16,6 +18,8 @@ const STORAGE_KEYS = {
   ACTIVITIES: 'skillverse_activities_v1',
   ASSESSMENTS: 'skillverse_assessments_v1',
   SIMULATION_RUNS: 'skillverse_simulation_runs_v1',
+  FORGE_STATES: 'skillverse_forge_states_v1',
+  INSTRUMENT_PROGRESS: 'skillverse_instrument_progress_v1',
 };
 
 const VALID_STAGES = new Set<LearningCycleStage>([
@@ -208,6 +212,40 @@ export function loadSimulationRuns(): SimulationRunRecord[] {
 export function saveSimulationRuns(runs: SimulationRunRecord[]): void {
   try {
     localStorage.setItem(STORAGE_KEYS.SIMULATION_RUNS, JSON.stringify(runs.slice(0, 60)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadForgeStates(): Record<string, ForgeProjectState> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.FORGE_STATES);
+    return raw ? (JSON.parse(raw) as Record<string, ForgeProjectState>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveForgeStates(states: Record<string, ForgeProjectState>): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.FORGE_STATES, JSON.stringify(states));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadInstrumentProgress(): Record<string, InstrumentProgress> {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.INSTRUMENT_PROGRESS);
+    return raw ? (JSON.parse(raw) as Record<string, InstrumentProgress>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveInstrumentProgress(states: Record<string, InstrumentProgress>): void {
+  try {
+    localStorage.setItem(STORAGE_KEYS.INSTRUMENT_PROGRESS, JSON.stringify(states));
   } catch {
     // Ignore storage quota errors
   }

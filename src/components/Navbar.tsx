@@ -11,7 +11,11 @@ interface NavbarProps {
 const NAV_LINKS: Array<{ id: PageId; label: string }> = [
   { id: 'dashboard', label: 'Dashboard' },
   { id: 'explore', label: 'Explore' },
+  { id: 'missions', label: 'Missions' },
+  { id: 'instruments', label: 'Instruments' },
+  { id: 'forge', label: 'Forge' },
   { id: 'labs', label: 'Labs' },
+  { id: 'vision', label: 'Vision' },
   { id: 'companion', label: 'AI Tutor' },
   { id: 'portfolio', label: 'Portfolio' },
 ];
@@ -26,7 +30,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate, profile
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-800/80 bg-[#070B19]/95 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
+      <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
         {/* Zone 1: Single-element brand wordmark */}
         <button
           type="button"
@@ -37,8 +41,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate, profile
           Skillverse
         </button>
 
-        {/* Zone 2: 5 concise single-line text links */}
-        <nav className="hidden md:flex items-center gap-7 text-sm font-medium">
+        {/* Zone 2: Concise single-line workspace links */}
+        <nav className="hidden lg:flex items-center gap-4 text-[13px] font-medium">
           {NAV_LINKS.map((link) => {
             const active =
               currentPage === link.id || (currentPage === 'skill-detail' && link.id === 'explore');
@@ -61,7 +65,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate, profile
         </nav>
 
         {/* Zone 3: 1 primary action */}
-        <div className="hidden md:flex items-center shrink-0">
+        <div className="hidden lg:flex items-center shrink-0">
           <button
             type="button"
             onClick={() => go(profile ? 'onboarding' : 'onboarding')}
@@ -74,7 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate, profile
         <button
           type="button"
           onClick={() => setMobileOpen((v) => !v)}
-          className="md:hidden p-2 rounded-lg border border-slate-800 text-slate-300 hover:text-white cursor-pointer"
+          className="lg:hidden p-2 rounded-lg border border-slate-800 text-slate-300 hover:text-white cursor-pointer"
           aria-label="Toggle navigation menu"
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -82,7 +86,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentPage, onNavigate, profile
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden border-t border-slate-800 bg-[#0B1124] px-6 py-4 space-y-1">
+        <div className="lg:hidden border-t border-slate-800 bg-[#0B1124] px-6 py-4 space-y-1">
           {NAV_LINKS.map((link) => {
             const active = currentPage === link.id;
             return (

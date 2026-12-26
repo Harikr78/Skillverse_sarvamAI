@@ -846,3 +846,196 @@ export function evaluatePcrChallenge(
       : 'Inspect the failed check(s) above, adjust your mix or cycling parameters, and re-run the simulation.',
   };
 }
+
+export interface PcrLiveFrame {
+  stage: 'idle' | 'init-denature' | 'denature' | 'anneal' | 'extend' | 'final-extend' | 'hold';
+  stageLabel: string;
+  stageNote: string;
+  cycle: number;
+  blockTemp: number;
+  copies: number;
+  fluorescence: number;
+  strandSeparation: number; // 0..1
+  primerBound: number; // 0..1
+  extensionProgress: number; // 0..1
+  phaseIndex: number; // 0..2 inside cycle
+}
+
+/** Virtual playback duration (seconds at 1x speed): ~2.5s init + 1.2s per cycle + 2.0s final + 1s hold */
+export function getPcrTotalSimDuration(cycles: number): number {
+  return Number((2.5 + cycles * 1.2 + 2.0).toFixed(2));
+}
+
+function lerp(a: number, b: number, t: number): number {
+  return a + (b - a) * Math.min(1, Math.max(0, t));
+}
+
+/**
+ * Computes exact physical state of the thermal cycler and DNA strands at any continuous
+ * simulation timestamp `simTime` (0 .. getPcrTotalSimDuration(cycles)).
+ */
+export function samplePcrTimelineAt(
+  protocol: PcrProtocol,
+  result: PcrSimulationResult,
+  simTime: number
+): PcrLiveFrame {
+  const initEnd = 2.5;
+  const cycleDur = 1.2; // 0.4s per sub-phase
+  const cyclesEnd = initEnd + protocol.cycles * cycleDur;
+  const finalEnd = cyclesEnd + 2.0;
+
+  if (simTime <= 0.001) {
+    return {
+      stage: 'idle',
+      stageLabel: 'Idle at room temperature (25 °C)',
+      stageNote: 'Sample tube loaded in block. Press Start or Step to begin initial denaturation.',
+      cycle: 0,
+      blockTemp: 25,
+      copies: result.curvePoints[0]?.copies ?? 0,
+      fluorescence: result.curvePoints[0]?.fluorescence ?? 0,
+      strandSeparation: 0,
+      primerBound: 0,
+      extensionProgress: 0,
+      phaseIndex: 0,
+    };
+  }
+
+  if (simTime < initEnd) {
+    const f = simTime / initEnd;
+    const ramp = Math.min(1, f / 0.35);
+    return {
+      stage: 'init-denature',
+      stageLabel: 'Initial Denaturation',
+      stageNote: `Ramping to ${protocol.initialDenatureTemp} °C (${protocol.initialDenatureSec} s hold) to melt complex double-stranded DNA.`,
+      cycle: 0,
+      blockTemp: Math.round(lerp(25, protocol.initialDenatureTemp, ramp)),
+      copies: result.curvePoints[0]?.copies ?? 0,
+      fluorescence: result.curvePoints[0]?.fluorescence ?? 0,
+      strandSeparation: Math.min(1, f * 1.4),
+      primerBound: 0,
+      extensionProgress: 0,
+      phaseIndex: 0,
+    };
+  }
+
+  if (simTime < cyclesEnd) {
+    const elapsedCycles = simTime - initEnd;
+    const cycleZeroIdx = Math.min(protocol.cycles - 1, Math.floor(elapsedCycles / cycleDur));
+    const cycle = cycleZeroIdx + 1;
+    const withinCycle = (elapsedCycles - cycleZeroIdx * cycleDur) / cycleDur; // 0..1
+    const phaseIndex = Math.min(2, Math.floor(withinCycle * 3));
+    const phaseFrac = withinCycle * 3 - phaseIndex; // 0..1 within sub-phase
+    const stepName = protocol.stepOrder[phaseIndex];
+
+    const prevCopies = result.curvePoints[cycleZeroIdx]?.copies ?? 0;
+    const nextCopies = result.curvePoints[cycle]?.copies ?? prevCopies;
+    const prevFl = result.curvePoints[cycleZeroIdx]?.fluorescence ?? 0;
+    const nextFl = result.curvePoints[cycle]?.fluorescence ?? prevFl;
+
+    const tempForStep = (name: 'Denaturation' | 'Annealing' | 'Extension') =>
+      name === 'Denaturation'
+        ? protocol.denatureTemp
+        : name === 'Annealing'
+          ? protocol.annealTemp
+          : protocol.extendTemp;
+
+    const prevStepName =
+      phaseIndex > 0
+        ? protocol.stepOrder[phaseIndex - 1]
+        : cycle === 1
+          ? null
+          : protocol.stepOrder[2];
+    const startTemp = prevStepName ? tempForStep(prevStepName) : protocol.initialDenatureTemp;
+    const targetTemp = tempForStep(stepName);
+    const blockTemp = Math.round(lerp(startTemp, targetTemp, Math.min(1, phaseFrac / 0.35)));
+
+    const canAnneal =
+      result.isValidMix &&
+      !result.faults.some((f) => f.code === 'PCR_ANNEAL_HIGH');
+    const canExtend = result.isValidMix && result.efficiencyPerCycle > 0;
+
+    if (stepName === 'Denaturation') {
+      return {
+        stage: 'denature',
+        stageLabel: `Cycle ${cycle}/${protocol.cycles} · Denaturation`,
+        stageNote: `Hydrogen bonds break near ${protocol.denatureTemp} °C (${protocol.denatureSec} s), exposing single-stranded DNA templates.`,
+        cycle,
+        blockTemp,
+        copies: prevCopies,
+        fluorescence: prevFl,
+        strandSeparation: lerp(0.35, 1, phaseFrac),
+        primerBound: 0,
+        extensionProgress: 0,
+        phaseIndex,
+      };
+    }
+
+    if (stepName === 'Annealing') {
+      return {
+        stage: 'anneal',
+        stageLabel: `Cycle ${cycle}/${protocol.cycles} · Annealing`,
+        stageNote: canAnneal
+          ? `Cooling to ${protocol.annealTemp} °C (${protocol.annealSec} s): primers hybridize to complementary target flanks.`
+          : `At ${protocol.annealTemp} °C: primer binding is impaired or reagents are missing—watch the flat amplification curve.`,
+        cycle,
+        blockTemp,
+        copies: prevCopies,
+        fluorescence: prevFl,
+        strandSeparation: 0.9,
+        primerBound: canAnneal ? Math.min(1, phaseFrac * 1.5) : 0,
+        extensionProgress: 0,
+        phaseIndex,
+      };
+    }
+
+    return {
+      stage: 'extend',
+      stageLabel: `Cycle ${cycle}/${protocol.cycles} · Extension`,
+      stageNote: canExtend
+        ? `Taq polymerase synthesizes complementary strands at ${protocol.extendTemp} °C (${protocol.extendSec} s).`
+        : `Extension step reached, but no productive synthesis occurs with the current fault/missing reagent.`,
+      cycle,
+      blockTemp,
+      copies: Math.round(lerp(prevCopies, nextCopies, phaseFrac)),
+      fluorescence: Number(lerp(prevFl, nextFl, phaseFrac).toFixed(1)),
+      strandSeparation: lerp(0.9, 0.55, phaseFrac),
+      primerBound: canAnneal ? 1 : 0,
+      extensionProgress: canExtend ? phaseFrac : 0,
+      phaseIndex,
+    };
+  }
+
+  if (simTime < finalEnd) {
+    const f = (simTime - cyclesEnd) / 2.0;
+    const finalPt = result.curvePoints[result.curvePoints.length - 1];
+    return {
+      stage: 'final-extend',
+      stageLabel: 'Final Extension',
+      stageNote: `Holding at ${protocol.finalExtendTemp} °C (${protocol.finalExtendSec} s) so Taq completes any partial 3′ strands.`,
+      cycle: protocol.cycles,
+      blockTemp: Math.round(lerp(protocol.extendTemp, protocol.finalExtendTemp, Math.min(1, f / 0.3))),
+      copies: finalPt?.copies ?? 0,
+      fluorescence: finalPt?.fluorescence ?? 0,
+      strandSeparation: lerp(0.55, 0.1, f),
+      primerBound: 0,
+      extensionProgress: result.efficiencyPerCycle > 0 ? 1 : 0,
+      phaseIndex: 2,
+    };
+  }
+
+  const finalPt = result.curvePoints[result.curvePoints.length - 1];
+  return {
+    stage: 'hold',
+    stageLabel: 'Complete · Holding at 4 °C',
+    stageNote: 'Thermal cycling finished. Inspect the agarose gel electrophoresis lanes and amplification curve.',
+    cycle: protocol.cycles,
+    blockTemp: 4,
+    copies: finalPt?.copies ?? 0,
+    fluorescence: finalPt?.fluorescence ?? 0,
+    strandSeparation: 0,
+    primerBound: 0,
+    extensionProgress: 0,
+    phaseIndex: 2,
+  };
+}
+

@@ -24,6 +24,14 @@ interface ChatCompletionResponse {
 }
 
 const TUTOR_ACTION_GUIDANCE: Record<string, string> = {
+  teach_me:
+    'MODE: TEACH ME — Deliver a crisp, concept-first lesson tailored to learner proficiency: (1) Core intuition, (2) Underlying principle/equation, (3) Why it matters inside this lab or engineering problem.',
+  guide_experiment:
+    'MODE: GUIDE MY EXPERIMENT — Provide concise numbered next steps based strictly on the learner’s current stage, components, and parameters. Never claim to observe unrecorded actions.',
+  diagnose_mistake:
+    'MODE: DIAGNOSE MY MISTAKE — Analyse ONLY the faults, parameters, and previous attempts supplied in the snapshot. Identify the most likely root cause, explain why it breaks, and give a safe fix.',
+  test_understanding:
+    'MODE: TEST MY UNDERSTANDING — Ask ONE realistic scenario/troubleshooting question anchored in the active module or simulation. Do NOT reveal the answer yet; invite the learner to reply.',
   explain_concept:
     'Structure the answer as: (1) Plain intuition, (2) Core mechanism/formula, (3) One concrete engineering example.',
   guide_practical:
@@ -37,13 +45,23 @@ const TUTOR_ACTION_GUIDANCE: Record<string, string> = {
   next_activity:
     'Suggest ONE concrete next practical action aligned with the learner discipline, level, daily time, and available resources.',
   give_hint:
-    'Provide ONE gentle diagnostic clue that points the learner toward what to inspect inside the simulation WITHOUT revealing the final answer or fix.',
+    'MODE: GIVE ME A HINT — Provide ONE gentle diagnostic clue that points the learner toward what to inspect inside the simulation WITHOUT revealing the final answer or fix.',
   explain_measurements:
     'Explain ONLY the exact measurements provided in the simulation snapshot (using Ohm’s law, PCR thermal logic, or visual principles as appropriate). Do NOT invent new readings.',
   evaluate_performance:
     'Give fair, constructive feedback on the learner’s actual simulation parameters, errors encountered, and results recorded, plus one actionable next improvement.',
   creative_critique:
     'Offer warm, constructive, subjective artistic feedback on composition, contrast, line hierarchy, and proportion. Explicitly state artistic evaluation is subjective guidance, never an objective grade.',
+  explain_step:
+    'Focus exclusively on explaining the learner’s current simulation or module step—what happens physically and why it matters before moving forward.',
+  why_happened:
+    'Trace cause-and-effect from the exact parameter/component values in the snapshot to the observed outcome or failure without inventing measurements.',
+  show_example:
+    'Provide ONE concise worked numerical or practical engineering example tailored to the active topic and proficiency level.',
+  challenge_me:
+    'Pose ONE realistic hands-on mini-challenge inside the current virtual lab without giving away the answer; invite the learner to run it and report back.',
+  simpler_language:
+    'Rewrite the core idea using plain everyday analogies suitable for a beginner, keeping essential technical terms clearly defined.',
 };
 
 interface SimulationContextInput {
@@ -55,6 +73,8 @@ interface SimulationContextInput {
   componentsSummary?: string;
   errorsDetected?: string[];
   resultsSummary?: string;
+  userActions?: string[];
+  previousAttempts?: string[];
 }
 
 function sanitizeField(val: unknown, fallback: string, maxLen = 120): string {
@@ -115,10 +135,28 @@ function buildEducatorSystemPrompt(
       if (safeErrs) simLines.push(`Detected simulation faults: ${safeErrs}`);
     }
     if (sim.resultsSummary) simLines.push(`Deterministic simulation result: ${sanitizeField(sim.resultsSummary, '', 400)}`);
+    if (Array.isArray(sim.userActions) && sim.userActions.length > 0) {
+      const safeActions = sim.userActions
+        .filter((a): a is string => typeof a === 'string')
+        .map((a) => sanitizeField(a, '', 120))
+        .filter(Boolean)
+        .slice(0, 6)
+        .join(' → ');
+      if (safeActions) simLines.push(`Recorded user actions: ${safeActions}`);
+    }
+    if (Array.isArray(sim.previousAttempts) && sim.previousAttempts.length > 0) {
+      const safeAttempts = sim.previousAttempts
+        .filter((p): p is string => typeof p === 'string')
+        .map((p) => sanitizeField(p, '', 140))
+        .filter(Boolean)
+        .slice(0, 5)
+        .join(' | ');
+      if (safeAttempts) simLines.push(`Previous recorded attempts: ${safeAttempts}`);
+    }
   }
 
   return [
-    'You are the Skillverse AI Learning Companion, a practical, simulation-first engineering and creative educator.',
+    'You are the Skillverse AI Lab Instructor, a practical, simulation-first engineering and creative educator.',
     `Learner profile: Name=${name}, Role=${role}, Discipline=${discipline}, Level=${level}, Language=${languageLabel}, Lab Access=${labAccess}.`,
     goals ? `Learning goals: ${goals}.` : '',
     resources ? `Available resources: ${resources}.` : '',
@@ -126,11 +164,11 @@ function buildEducatorSystemPrompt(
     safeStage ? `Current learning stage: ${safeStage}.` : '',
     safeContext ? `Additional context: ${safeContext}.` : '',
     simLines.length > 0 ? ['LIVE SIMULATION SNAPSHOT (ground truth — do NOT override or invent values):', ...simLines].join('\n') : '',
-    actionRule ? `Requested tutoring mode: ${actionRule}` : '',
+    actionRule ? `Requested instructor mode: ${actionRule}` : '',
     'Core educator standards:',
     '1. Give structured, practical, concise explanations (~250–350 words max unless asked for more) tailored to the learner proficiency—avoid generic chatbot fluff and always finish every section completely.',
     '2. Encourage experimentation inside digital simulations when physical equipment is unavailable.',
-    '3. Treat the simulation snapshot readings as authoritative deterministic ground truth. Never override simulation state, claim a failed run succeeded, or fabricate measurements/constants.',
+    '3. Treat the simulation snapshot readings as authoritative deterministic ground truth. Never override simulation state, claim a failed run succeeded, fabricate measurements/constants, or claim to have observed user actions that were NOT provided in the snapshot.',
     '4. Clearly distinguish conceptual simulations from real wet-lab, chemical, or high-voltage safety protocols.',
     '5. Treat creative and human skills with equal respect alongside technical engineering.',
     `6. Respond naturally in ${languageLabel} (keeping standard technical terms clear or code-mixed where helpful).`,

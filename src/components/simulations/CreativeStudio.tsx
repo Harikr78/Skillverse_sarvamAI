@@ -10,10 +10,14 @@ import {
   Layers,
   Minus,
   Paintbrush,
+  Pause,
   PenTool,
   Pencil,
+  Play,
   Redo2,
+  RotateCcw,
   Square,
+  Timer,
   Trash2,
   Undo2,
 } from 'lucide-react';
@@ -29,6 +33,7 @@ import type { PortfolioProject } from '../../types/skillverse';
 interface CreativeStudioProps {
   savedDrawings: PortfolioProject[];
   initialArtworkUrl?: string | null;
+  initialChallengeId?: string;
   onSaveArtwork?: (payload: {
     title: string;
     challengeName: string;
@@ -68,17 +73,22 @@ function challengeToGuide(id: string): GuideId {
 export const CreativeStudio: React.FC<CreativeStudioProps> = ({
   savedDrawings,
   initialArtworkUrl,
+  initialChallengeId,
   onSaveArtwork,
   onDeleteArtwork,
   onAskTutorWithContext,
 }) => {
+  const initialChallenge =
+    (initialChallengeId && STUDIO_CHALLENGES.find((c) => c.id === initialChallengeId)) ||
+    STUDIO_CHALLENGES[1];
+
   const layerRefs = useRef<Array<HTMLCanvasElement | null>>([null, null, null]);
   const previewRef = useRef<HTMLCanvasElement | null>(null);
   const undoStackRef = useRef<Array<string[]>>([]);
   const redoStackRef = useRef<Array<string[]>>([]);
   const shapeStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  const [activeChallenge, setActiveChallenge] = useState<SimulationChallenge>(STUDIO_CHALLENGES[1]);
+  const [activeChallenge, setActiveChallenge] = useState<SimulationChallenge>(initialChallenge);
   const [layers, setLayers] = useState<LayerState[]>([
     { id: 0, name: 'Under-sketch', visible: true, opacity: 0.7 },
     { id: 1, name: 'Line Art', visible: true, opacity: 1 },
@@ -89,7 +99,7 @@ export const CreativeStudio: React.FC<CreativeStudioProps> = ({
   const [color, setColor] = useState('#38BDF8');
   const [brushSize, setBrushSize] = useState(4);
   const [brushOpacity, setBrushOpacity] = useState(1);
-  const [guide, setGuide] = useState<GuideId>('isometric');
+  const [guide, setGuide] = useState<GuideId>(() => challengeToGuide(initialChallenge.id));
   const [guideOpacity, setGuideOpacity] = useState(0.32);
   const [refImageUrl, setRefImageUrl] = useState<string | null>(null);
   const [refOpacity, setRefOpacity] = useState(0.35);
@@ -99,10 +109,44 @@ export const CreativeStudio: React.FC<CreativeStudioProps> = ({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
+  // Optional Timed Creative Challenge (free drawing remains unscored)
+  const [timerPresetMin, setTimerPresetMin] = useState<0 | 5 | 10 | 15>(0);
+  const [timerRemainingSec, setTimerRemainingSec] = useState<number>(0);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+
   useEffect(() => {
     const id = window.setInterval(() => setElapsedSeconds((s) => s + 1), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  useEffect(() => {
+    if (!timerRunning || timerPresetMin === 0) return;
+    const id = window.setInterval(() => {
+      setTimerRemainingSec((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning, timerPresetMin]);
+
+  useEffect(() => {
+    if (timerRunning && timerPresetMin > 0 && timerRemainingSec === 0) {
+      setTimerRunning(false);
+      setStatusMessage(
+        `Timed ${timerPresetMin}-minute sketch session complete. Keep refining freely or save your artwork.`
+      );
+    }
+  }, [timerRunning, timerPresetMin, timerRemainingSec]);
+
+  const formatCountdown = (sec: number) => {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const handleSelectTimerPreset = (minutes: 0 | 5 | 10 | 15) => {
+    setTimerPresetMin(minutes);
+    setTimerRunning(false);
+    setTimerRemainingSec(minutes * 60);
+  };
 
   const captureSnapshot = (): string[] =>
     layerRefs.current.map((c) => (c ? c.toDataURL('image/png') : ''));
@@ -419,6 +463,77 @@ export const CreativeStudio: React.FC<CreativeStudioProps> = ({
         onAskTutor={onAskTutorWithContext ? handleAskTutor : undefined}
         askTutorLabel="Get constructive Sarvam feedback"
       />
+
+      {/* Optional Timed Creative Challenge Bar */}
+      <div className="rounded-xl border border-slate-800 bg-[#0C1224] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <Timer className="w-4 h-4 text-emerald-300 shrink-0" />
+          <span className="font-semibold text-white">Timed Sketch Challenge</span>
+          <span className="text-slate-400">
+            Optional focus sprint — free drawing stays unscored.
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 p-0.5 rounded-lg border border-slate-800 bg-[#070B19]">
+            {([0, 5, 10, 15] as const).map((min) => (
+              <button
+                key={min}
+                type="button"
+                onClick={() => handleSelectTimerPreset(min)}
+                className={`px-2.5 py-1 rounded text-[11px] font-medium cursor-pointer ${
+                  timerPresetMin === min
+                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                    : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                }`}
+              >
+                {min === 0 ? 'Off' : `${min} min`}
+              </button>
+            ))}
+          </div>
+
+          {timerPresetMin > 0 && (
+            <>
+              <span
+                className={`font-mono tabular-nums px-2.5 py-1 rounded-md border text-xs font-semibold ${
+                  timerRemainingSec === 0
+                    ? 'border-emerald-400/50 bg-emerald-500/10 text-emerald-300'
+                    : timerRunning
+                      ? 'border-cyan-400/50 bg-cyan-500/10 text-cyan-200'
+                      : 'border-slate-700 bg-[#070B19] text-slate-200'
+                }`}
+              >
+                {formatCountdown(timerRemainingSec)}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (timerRemainingSec === 0) {
+                    setTimerRemainingSec(timerPresetMin * 60);
+                  }
+                  setTimerRunning((r) => !r);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-700 hover:border-emerald-400/60 text-[11px] font-medium text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+              >
+                {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                {timerRunning ? 'Pause' : timerRemainingSec === 0 ? 'Restart' : 'Start'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setTimerRunning(false);
+                  setTimerRemainingSec(timerPresetMin * 60);
+                }}
+                className="px-2.5 py-1.5 rounded-lg border border-slate-700 hover:border-slate-500 text-[11px] text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Reset
+              </button>
+            </>
+          )}
+        </div>
+      </div>
 
       {/* Toolbar */}
       <div className="rounded-xl border border-slate-800 bg-[#0C1224] p-4 space-y-3">

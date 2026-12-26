@@ -1,16 +1,21 @@
 import React from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Target } from 'lucide-react';
+import { SkillUniverseMap } from '../components/SkillUniverseMap';
 import {
   LEARNING_STAGES,
   SKILL_CATALOG,
   STAGE_LABELS,
   WORLDS_META,
 } from '../data/catalog';
+import type { SimulationRunRecord } from '../simulation/types';
 import type {
   ActivityItem,
   AssessmentAttempt,
+  ForgeProjectState,
   LearnerProfile,
   PageId,
+  PortfolioProject,
+  SimulationId,
   SkillModule,
   SkillProgress,
   WorldId,
@@ -20,22 +25,80 @@ interface DashboardPageProps {
   profile: LearnerProfile | null;
   progress: Record<string, SkillProgress>;
   assessments: AssessmentAttempt[];
+  simulationRuns?: SimulationRunRecord[];
+  projects?: PortfolioProject[];
+  forgeStates?: Record<string, ForgeProjectState>;
   activities: ActivityItem[];
   onNavigate: (page: PageId) => void;
   onSelectSkill: (skill: SkillModule) => void;
   onExploreWorld: (world: WorldId) => void;
+  onLaunchLab?: (simId: SimulationId, challengeId?: string) => void;
 }
 
 const WORLD_ORDER: WorldId[] = ['engineering', 'ai-future', 'interdisciplinary', 'creative'];
+
+const PRACTICAL_MISSIONS: Array<{
+  code: string;
+  title: string;
+  subtitle: string;
+  labId: SimulationId;
+  challengeId: string;
+  accentClass: string;
+}> = [
+  {
+    code: 'Mission 01',
+    title: 'Amplify a 500 bp DNA target',
+    subtitle: 'PCR Lab · Assemble mix & run 30 thermal cycles',
+    labId: 'pcr',
+    challengeId: 'pcr-standard-500',
+    accentClass: 'text-cyan-300',
+  },
+  {
+    code: 'Mission 02',
+    title: 'Build a safe 5 V LED circuit',
+    subtitle: 'Breadboard · Current-limiting resistor & Ohm’s law',
+    labId: 'electronics',
+    challengeId: 'elec-led-basic',
+    accentClass: 'text-sky-300',
+  },
+  {
+    code: 'Mission 03',
+    title: 'Diagnose a faulty LED circuit',
+    subtitle: 'Breadboard · Measure with multimeter & flip polarity',
+    labId: 'electronics',
+    challengeId: 'elec-fault-troubleshoot',
+    accentClass: 'text-amber-300',
+  },
+  {
+    code: 'Mission 04',
+    title: 'Build a 5 V voltage divider',
+    subtitle: 'Breadboard · Verify 2.50 V midpoint node',
+    labId: 'electronics',
+    challengeId: 'elec-voltage-divider',
+    accentClass: 'text-violet-300',
+  },
+  {
+    code: 'Mission 05',
+    title: 'Create an isometric illustration',
+    subtitle: 'Creative Studio · 3 layers & optional focus timer',
+    labId: 'drawing',
+    challengeId: 'draw-isometric',
+    accentClass: 'text-emerald-300',
+  },
+];
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   profile,
   progress,
   assessments,
+  simulationRuns = [],
+  projects = [],
+  forgeStates = {},
   activities,
   onNavigate,
   onSelectSkill,
   onExploreWorld,
+  onLaunchLab,
 }) => {
   if (!profile) {
     return (
@@ -259,6 +322,70 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           </p>
         </div>
       </section>
+
+      {/* Practical Missions */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-4">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-cyan-300" />
+            <h2 className="text-xl font-semibold text-white">Practical missions</h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('labs')}
+            className="text-xs font-medium text-cyan-300 hover:text-cyan-200 inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
+          >
+            All labs
+            <ArrowRight className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
+          {PRACTICAL_MISSIONS.map((m) => {
+            const passed = simulationRuns.some(
+              (r) => r.challengeId === m.challengeId && r.passed
+            );
+            return (
+              <button
+                key={m.challengeId}
+                type="button"
+                onClick={() =>
+                  onLaunchLab ? onLaunchLab(m.labId, m.challengeId) : onNavigate('labs')
+                }
+                className={`text-left rounded-xl border p-4 flex flex-col justify-between gap-3 transition-colors cursor-pointer ${
+                  passed
+                    ? 'border-emerald-500/40 bg-emerald-500/5 hover:border-emerald-400/70'
+                    : 'border-slate-800 bg-[#0C1224] hover:border-cyan-400/50'
+                }`}
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                    <span className={m.accentClass}>{m.code}</span>
+                    {passed && <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
+                  </div>
+                  <h3 className="text-sm font-semibold text-white leading-snug">{m.title}</h3>
+                  <p className="text-[11px] text-slate-400 leading-relaxed">{m.subtitle}</p>
+                </div>
+                <span className="text-[11px] font-medium text-cyan-300 inline-flex items-center gap-1">
+                  {passed ? 'Run again' : 'Launch mission'}
+                  <ArrowRight className="w-3 h-3" />
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Interactive Personal Skill Universe & Skill Graph */}
+      <SkillUniverseMap
+        progress={progress}
+        assessments={assessments}
+        simulationRuns={simulationRuns}
+        projects={projects}
+        forgeStates={forgeStates}
+        onSelectSkill={onSelectSkill}
+        onOpenForge={() => onNavigate('forge')}
+      />
 
       {/* Main Content Split */}
       <div className="grid lg:grid-cols-12 gap-10">

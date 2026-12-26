@@ -8,6 +8,10 @@ export type PageId =
   | 'dashboard'
   | 'explore'
   | 'skill-detail'
+  | 'missions'
+  | 'instruments'
+  | 'forge'
+  | 'vision'
   | 'labs'
   | 'companion'
   | 'portfolio';
@@ -148,6 +152,8 @@ export interface SarvamHealth {
     stt: string;
     tts: string;
     translate: string;
+    prism?: string;
+    vision?: string;
   };
 }
 
@@ -174,6 +180,10 @@ export interface TutorHandoffContext {
 }
 
 export type TutorActionId =
+  | 'teach_me'
+  | 'guide_experiment'
+  | 'diagnose_mistake'
+  | 'test_understanding'
   | 'explain_concept'
   | 'guide_practical'
   | 'troubleshoot_mistake'
@@ -183,4 +193,66 @@ export type TutorActionId =
   | 'give_hint'
   | 'explain_measurements'
   | 'evaluate_performance'
-  | 'creative_critique';
+  | 'creative_critique'
+  | 'explain_step'
+  | 'why_happened'
+  | 'show_example'
+  | 'challenge_me'
+  | 'simpler_language';
+
+export interface ForgeDecisionEntry {
+  id: string;
+  title: string;
+  rationale: string;
+  timestamp: string;
+}
+
+export interface ForgeFailureEntry {
+  id: string;
+  failure: string;
+  improvement: string;
+  timestamp: string;
+}
+
+export interface ForgeProjectState {
+  projectId: string;
+  selectedSolutionId: string;
+  completedChecklistIds: string[];
+  prototypeNotes: string;
+  decisions: ForgeDecisionEntry[];
+  failures: ForgeFailureEntry[];
+  status: 'Exploring' | 'Prototyping' | 'Completed';
+  reportGeneratedAt?: string;
+  updatedAt: string;
+}
+
+export interface InstrumentProgress {
+  instrumentId: string;
+  inspectedPartIds: string[];
+  completedStepIndices: number[];
+  knowledgeScore?: number;
+  passed: boolean;
+  updatedAt: string;
+}
+
+export interface VisionBlock {
+  text: string;
+  tag?: string;
+  confidence?: number;
+  page?: number;
+}
+
+export interface VisionAnalysisResult {
+  jobId: string;
+  status: string;
+  fileName: string;
+  fileType: string;
+  model: string;
+  extractedText: string;
+  blocks: VisionBlock[];
+  pageCount: number;
+  explanation?: string;
+  explanationModel?: string;
+  honestyNotice: string;
+  rawStatusNote?: string;
+}

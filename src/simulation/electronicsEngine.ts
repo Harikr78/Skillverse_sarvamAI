@@ -697,6 +697,12 @@ export function evaluateElectronicsChallenge(
       { label: 'LDR or potentiometer sensor in loop', passed: analysis.hasSensorInLoop, detail: analysis.hasSensorInLoop ? `Active resistance: ${analysis.loopOhms} Ω.` : 'Connect an LDR or potentiometer.' },
       { label: 'Live circuit safely energized', passed: analysis.status === 'ok', detail: analysis.message }
     );
+  } else if (challengeId === 'elec-voltage-divider') {
+    const resistorCount = parts.filter((p) => p.kind.startsWith('resistor')).length;
+    checks.push(
+      { label: 'Two+ series resistors wired', passed: resistorCount >= 2 && analysis.loopOhms >= 1000, detail: `Total loop R: ${analysis.loopOhms} Ω across ${resistorCount} resistor(s).` },
+      { label: 'Divided voltage measurable safely', passed: analysis.status === 'ok' && !analysis.shortCircuit, detail: analysis.message }
+    );
   } else if (challengeId === 'elec-esp32-gpio') {
     checks.push(
       { label: 'ESP32 module driving circuit', passed: analysis.sourceType === 'esp32', detail: analysis.sourceType === 'esp32' ? `Source: 3.3 V GPIO2.` : 'Use the ESP32 GPIO2 tool instead of 5 V Supply.' },
